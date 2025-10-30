@@ -220,7 +220,33 @@ export default function Login({ onLoginSuccess }: LoginProps) {
                 )}
               </div>
 
-              {/* Staff/Admin Login Form */}
+              {/* Google OAuth Login - First Authentication Layer */}
+              {!googleVerified && (
+                <div className="space-y-4">
+                  <Button
+                    type="button"
+                    onClick={handleGoogleLogin}
+                    className="w-full h-12 text-base font-semibold bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-750 text-gray-900 dark:text-white border-2 border-gray-300 dark:border-gray-600 rounded-xl shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center gap-3"
+                    data-testid="button-google-login"
+                  >
+                    <SiGoogle className="h-5 w-5 text-blue-600" />
+                    Continue with Google
+                  </Button>
+                  
+                  <div className="relative">
+                    <div className="absolute inset-0 flex items-center">
+                      <div className="w-full border-t border-gray-300 dark:border-gray-600"></div>
+                    </div>
+                    <div className="relative flex justify-center text-sm">
+                      <span className="px-4 bg-gradient-to-br from-gray-50 via-purple-50 to-pink-50 dark:from-gray-900 dark:via-purple-950 dark:to-gray-950 text-gray-500 dark:text-gray-400 font-medium">
+                        Then enter staff credentials
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Staff/Admin Login Form - Second Authentication Layer */}
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div className="space-y-2">
                   <Label htmlFor="username" className="text-gray-700 dark:text-gray-300 font-medium">
