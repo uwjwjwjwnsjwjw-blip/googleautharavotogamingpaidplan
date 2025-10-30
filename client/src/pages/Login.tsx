@@ -205,122 +205,132 @@ export default function Login({ onLoginSuccess }: LoginProps) {
                 </div>
               </div>
 
-              {/* Title */}
-              <div>
-                <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
-                  Welcome
-                </h2>
-                <p className="text-gray-600 dark:text-gray-400">
-                  Sign in to access the staff panel
-                </p>
-                {googleVerified && googleEmail && (
-                  <p className="text-sm text-green-600 dark:text-green-400 mt-2">
-                    ✓ Google account verified: {googleEmail}
-                  </p>
-                )}
-              </div>
-
-              {/* Google OAuth Login - First Authentication Layer */}
-              {!googleVerified && (
-                <div className="space-y-4">
-                  <Button
-                    type="button"
-                    onClick={handleGoogleLogin}
-                    className="w-full h-12 text-base font-semibold bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-750 text-gray-900 dark:text-white border-2 border-gray-300 dark:border-gray-600 rounded-xl shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center gap-3"
-                    data-testid="button-google-login"
-                  >
-                    <SiGoogle className="h-5 w-5 text-blue-600" />
-                    Continue with Google
-                  </Button>
-                  
-                  <div className="relative">
-                    <div className="absolute inset-0 flex items-center">
-                      <div className="w-full border-t border-gray-300 dark:border-gray-600"></div>
-                    </div>
-                    <div className="relative flex justify-center text-sm">
-                      <span className="px-4 bg-gradient-to-br from-gray-50 via-purple-50 to-pink-50 dark:from-gray-900 dark:via-purple-950 dark:to-gray-950 text-gray-500 dark:text-gray-400 font-medium">
-                        Then enter staff credentials
-                      </span>
-                    </div>
+              {/* SCREEN 1: Google OAuth Login - First Authentication Layer */}
+              {!googleVerified ? (
+                <>
+                  {/* Title for Google Login */}
+                  <div>
+                    <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
+                      Welcome
+                    </h2>
+                    <p className="text-gray-600 dark:text-gray-400">
+                      Sign in with Google to access the staff panel
+                    </p>
                   </div>
-                </div>
-              )}
 
-              {/* Staff/Admin Login Form - Second Authentication Layer */}
-              <form onSubmit={handleSubmit} className="space-y-5">
-                <div className="space-y-2">
-                  <Label htmlFor="username" className="text-gray-700 dark:text-gray-300 font-medium">
-                    Username
-                  </Label>
-                  <Input
-                    id="username"
-                    data-testid="input-username"
-                    type="text"
-                    placeholder="Enter your username"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    disabled={isLockedOut}
-                    className="bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-600 h-12 text-base rounded-xl"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="password" className="text-gray-700 dark:text-gray-300 font-medium">
-                    Password
-                  </Label>
-                  <div className="relative">
-                    <Input
-                      id="password"
-                      data-testid="input-password"
-                      type={showPassword ? "text" : "password"}
-                      placeholder="Enter your password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-600 h-12 text-base pr-12 rounded-xl"
-                      disabled={isLockedOut}
-                    />
-                    <button
+                  <div className="space-y-4">
+                    <Button
                       type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors"
-                      data-testid="button-toggle-password"
-                      aria-label={showPassword ? "Hide password" : "Show password"}
-                      disabled={isLockedOut}
+                      onClick={handleGoogleLogin}
+                      className="w-full h-14 text-lg font-semibold bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-750 text-gray-900 dark:text-white border-2 border-gray-300 dark:border-gray-600 rounded-xl shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center gap-3"
+                      data-testid="button-google-login"
                     >
-                      {showPassword ? (
-                        <EyeOff className="h-5 w-5" />
-                      ) : (
-                        <Eye className="h-5 w-5" />
-                      )}
-                    </button>
+                      <SiGoogle className="h-6 w-6 text-blue-600" />
+                      Continue with Google
+                    </Button>
+                    
+                    <p className="text-center text-sm text-gray-500 dark:text-gray-400">
+                      After Google verification, you'll enter your staff credentials
+                    </p>
                   </div>
-                </div>
+                </>
+              ) : (
+                <>
+                  {/* SCREEN 2: Staff/Admin Login Form - Second Authentication Layer */}
+                  {/* Title for Staff Login */}
+                  <div>
+                    <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
+                      Staff Login
+                    </h2>
+                    <p className="text-gray-600 dark:text-gray-400">
+                      Enter your staff credentials to continue
+                    </p>
+                    {googleEmail && (
+                      <div className="mt-3 p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
+                        <p className="text-sm text-green-700 dark:text-green-400 flex items-center gap-2">
+                          <span className="text-lg">✓</span>
+                          <span>Google verified: <strong>{googleEmail}</strong></span>
+                        </p>
+                      </div>
+                    )}
+                  </div>
 
-                <Button
-                  type="submit"
-                  className="w-full h-12 text-base font-semibold bg-gradient-to-r from-purple-600 via-purple-500 to-pink-600 hover:from-purple-700 hover:via-purple-600 hover:to-pink-700 text-white rounded-xl shadow-lg hover:shadow-purple-500/50 transition-all duration-200"
-                  data-testid="button-login"
-                  disabled={isLoggingIn || isLockedOut}
-                >
-                  {isLoggingIn ? "Signing in..." : isLockedOut ? `Wait ${remainingTime}s` : "Sign In"}
-                </Button>
+                  <form onSubmit={handleSubmit} className="space-y-5">
+                    <div className="space-y-2">
+                      <Label htmlFor="username" className="text-gray-700 dark:text-gray-300 font-medium">
+                        Username
+                      </Label>
+                      <Input
+                        id="username"
+                        data-testid="input-username"
+                        type="text"
+                        placeholder="Enter your username"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                        disabled={isLockedOut}
+                        className="bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-600 h-12 text-base rounded-xl"
+                      />
+                    </div>
 
-                <div className="text-center pt-4 space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsAdminLogin(!isAdminLogin);
-                      setUsername("");
-                      setPassword("");
-                    }}
-                    className="text-sm text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 font-medium transition-colors"
-                    data-testid="button-toggle-login-type"
-                    disabled={isLockedOut}
-                  >
-                    Login as {isAdminLogin ? "Staff" : "Admin"}
-                  </button>
-                </div>
-              </form>
+                    <div className="space-y-2">
+                      <Label htmlFor="password" className="text-gray-700 dark:text-gray-300 font-medium">
+                        Password
+                      </Label>
+                      <div className="relative">
+                        <Input
+                          id="password"
+                          data-testid="input-password"
+                          type={showPassword ? "text" : "password"}
+                          placeholder="Enter your password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          className="bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-600 h-12 text-base pr-12 rounded-xl"
+                          disabled={isLockedOut}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors"
+                          data-testid="button-toggle-password"
+                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          disabled={isLockedOut}
+                        >
+                          {showPassword ? (
+                            <EyeOff className="h-5 w-5" />
+                          ) : (
+                            <Eye className="h-5 w-5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <Button
+                      type="submit"
+                      className="w-full h-12 text-base font-semibold bg-gradient-to-r from-purple-600 via-purple-500 to-pink-600 hover:from-purple-700 hover:via-purple-600 hover:to-pink-700 text-white rounded-xl shadow-lg hover:shadow-purple-500/50 transition-all duration-200"
+                      data-testid="button-login"
+                      disabled={isLoggingIn || isLockedOut}
+                    >
+                      {isLoggingIn ? "Signing in..." : isLockedOut ? `Wait ${remainingTime}s` : "Sign In"}
+                    </Button>
+
+                    <div className="text-center pt-4 space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAdminLogin(!isAdminLogin);
+                          setUsername("");
+                          setPassword("");
+                        }}
+                        className="text-sm text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 font-medium transition-colors"
+                        data-testid="button-toggle-login-type"
+                        disabled={isLockedOut}
+                      >
+                        Login as {isAdminLogin ? "Staff" : "Admin"}
+                      </button>
+                    </div>
+                  </form>
+                </>
+              )}
             </div>
           </div>
 
