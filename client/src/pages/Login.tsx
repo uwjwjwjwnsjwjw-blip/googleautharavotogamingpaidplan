@@ -229,6 +229,13 @@ export default function Login({ onLoginSuccess }: LoginProps) {
                       Continue with Google
                     </Button>
                     
+                    <p className="text-center text-xs text-gray-500 dark:text-gray-400">
+                      By continuing, you accept the{" "}
+                      <a href="/terms" target="_blank" className="text-purple-600 dark:text-purple-400 hover:underline font-medium" data-testid="link-terms-google">
+                        Terms and Conditions
+                      </a>
+                    </p>
+                    
                     <p className="text-center text-sm text-gray-500 dark:text-gray-400">
                       After Google verification, you'll enter your staff credentials
                     </p>
@@ -313,7 +320,14 @@ export default function Login({ onLoginSuccess }: LoginProps) {
                       {isLoggingIn ? "Signing in..." : isLockedOut ? `Wait ${remainingTime}s` : "Sign In"}
                     </Button>
 
-                    <div className="text-center pt-4 space-y-2">
+                    <p className="text-center text-xs text-gray-500 dark:text-gray-400">
+                      By continuing, you accept the{" "}
+                      <a href="/terms" target="_blank" className="text-purple-600 dark:text-purple-400 hover:underline font-medium" data-testid="link-terms-staff">
+                        Terms and Conditions
+                      </a>
+                    </p>
+
+                    <div className="text-center pt-2 space-y-2">
                       <button
                         type="button"
                         onClick={() => {
