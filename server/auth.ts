@@ -1,51 +1,82 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { storage } from "./storage";
 import { loginSchema } from "@shared/schema";
-import rateLimit from "express-rate-limit";
+import { 
+  trackLoginAttempt, 
+  isAccountLocked, 
+  securityLogger,
+  getClientIp,
+  preventTimingAttacks
+} from "./security";
+import { 
+  strictLoginLimiter,
+  webhookLimiter,
+  publicApiLimiter
+} from "./security/rateLimiting";
 
-export const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // Limit each IP to 5 requests per windowMs
-  message: "Too many login attempts, please try again later.",
-  standardHeaders: true,
-  legacyHeaders: false,
-});
+export { webhookLimiter, publicApiLimiter };
 
-// Rate limiter for webhook endpoints
-export const webhookLimiter = rateLimit({
-  windowMs: 1 * 60 * 1000, // 1 minute
-  max: 30, // Limit each IP to 30 requests per minute
-  message: "Too many webhook requests, please slow down.",
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-
-// Rate limiter for public API endpoints
-export const publicApiLimiter = rateLimit({
-  windowMs: 1 * 60 * 1000, // 1 minute
-  max: 60, // Limit each IP to 60 requests per minute
-  message: "Too many requests, please try again later.",
-  standardHeaders: true,
-  legacyHeaders: false,
-});
+export const loginLimiter = strictLoginLimiter;
 
 export async function loginHandler(req: Request, res: Response) {
   try {
-    const { username, password } = loginSchema.parse(req.body);
-    
-    const user = await storage.validatePassword(username, password);
-    
-    if (!user) {
-      return res.status(401).json({ 
-        message: "Invalid username or password" 
+    const lockStatus = isAccountLocked(req);
+    if (lockStatus.locked) {
+      await securityLogger(req, 'login_attempt_while_locked', {
+        remainingTime: lockStatus.remainingTime
+      });
+      
+      return res.status(429).json({ 
+        message: `Account temporarily locked. Please try again in ${lockStatus.remainingTime} seconds.`,
+        code: 'ACCOUNT_LOCKED',
+        remainingTime: lockStatus.remainingTime
       });
     }
+    
+    const { username, password } = loginSchema.parse(req.body);
+    
+    const user = await preventTimingAttacks(async () => {
+      const validUser = await storage.validatePassword(username, password);
+      return !!validUser;
+    }).then(async (isValid) => {
+      if (isValid) {
+        return await storage.validatePassword(username, password);
+      }
+      return null;
+    });
+    
+    if (!user) {
+      trackLoginAttempt(req, false);
+      
+      await securityLogger(req, 'login_failed', {
+        username,
+        ip: getClientIp(req)
+      });
+      
+      return res.status(401).json({ 
+        message: "Invalid username or password",
+        code: 'INVALID_CREDENTIALS'
+      });
+    }
+    
+    trackLoginAttempt(req, true);
+    
+    await new Promise<void>((resolve, reject) => {
+      req.session.regenerate((err) => {
+        if (err) {
+          reject(err);
+        } else {
+          resolve();
+        }
+      });
+    });
     
     req.session.userId = user.id;
     req.session.username = user.username!;
     req.session.role = user.role!;
+    req.session.createdAt = Date.now();
+    req.session.ip = getClientIp(req);
     
-    // Log login activity
     const loginMethod = req.session.googleVerified 
       ? `two-step auth (Google: ${req.session.googleEmail})` 
       : 'direct login';
@@ -57,24 +88,55 @@ export async function loginHandler(req: Request, res: Response) {
       action: 'login',
       entityType: null,
       entityId: null,
-      details: `${user.role} logged in via ${loginMethod}`
+      details: `${user.role} logged in via ${loginMethod} from IP ${getClientIp(req)}`
     });
+    
+    await securityLogger(req, 'login_success', {
+      userId: user.id,
+      username: user.username,
+      role: user.role,
+      loginMethod
+    });
+    
+    const csrfToken = req.session.csrfToken || (await import('./security')).generateCSRFToken();
+    req.session.csrfToken = csrfToken;
     
     res.json({
       id: user.id,
       username: user.username,
       role: user.role,
       googleEmail: req.session.googleEmail,
+      csrfToken: csrfToken
     });
   } catch (error: any) {
-    res.status(400).json({ message: error.message });
+    await securityLogger(req, 'login_error', {
+      error: error.message
+    });
+    
+    res.status(400).json({ 
+      message: error.message,
+      code: 'LOGIN_ERROR'
+    });
   }
 }
 
 export async function logoutHandler(req: Request, res: Response) {
+  const userId = req.session?.userId;
+  const username = req.session?.username;
+  
+  if (userId && username) {
+    await securityLogger(req, 'logout', {
+      userId,
+      username
+    });
+  }
+  
   req.session.destroy((err) => {
     if (err) {
-      return res.status(500).json({ message: "Failed to logout" });
+      return res.status(500).json({ 
+        message: "Failed to logout",
+        code: 'LOGOUT_ERROR'
+      });
     }
     res.clearCookie("connect.sid");
     res.json({ message: "Logged out successfully" });
@@ -82,6 +144,10 @@ export async function logoutHandler(req: Request, res: Response) {
 }
 
 export async function getCurrentUserHandler(req: Request, res: Response) {
+  if (!req.session?.csrfToken) {
+    req.session.csrfToken = (await import('./security')).generateCSRFToken();
+  }
+  
   // Check if user is authenticated via staff/admin login
   if (req.session.userId) {
     try {
@@ -97,6 +163,7 @@ export async function getCurrentUserHandler(req: Request, res: Response) {
         googleEmail: req.session.googleEmail,
         onboardingCompleted: user.onboardingCompleted === 1,
         twoStepComplete: true,
+        csrfToken: req.session.csrfToken
       });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
@@ -109,11 +176,15 @@ export async function getCurrentUserHandler(req: Request, res: Response) {
       googleVerified: true,
       googleEmail: req.session.googleEmail,
       needsStaffLogin: true,
+      csrfToken: req.session.csrfToken
     });
   }
   
-  // Not authenticated at all
-  return res.status(401).json({ message: "Not authenticated" });
+  // Not authenticated at all but provide CSRF token for login
+  return res.status(401).json({ 
+    message: "Not authenticated",
+    csrfToken: req.session.csrfToken
+  });
 }
 
 export function requireAuth(req: Request, res: Response, next: NextFunction) {

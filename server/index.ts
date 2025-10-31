@@ -8,6 +8,14 @@ import { setupVite, serveStatic, log } from "./vite";
 import { storage } from "./storage";
 import { cleanupScheduler } from "./scheduler";
 import passport from "passport";
+import { 
+  validateSessionIntegrity,
+  inputSanitizationMiddleware,
+  detectSuspiciousPatterns,
+  csrfProtection
+} from "./security";
+import { registerSecurityRoutes } from "./security/api";
+import { apiLimiter } from "./security/rateLimiting";
 
 const app = express();
 
@@ -52,10 +60,31 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
-// Security headers
+// Enhanced Security headers with strict CSP
 app.use(
   helmet({
-    contentSecurityPolicy: process.env.NODE_ENV === "production" ? undefined : false,
+    contentSecurityPolicy: process.env.NODE_ENV === "production" ? {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com"],
+        imgSrc: ["'self'", "data:", "https:", "blob:"],
+        connectSrc: ["'self'"],
+        frameSrc: ["'none'"],
+        objectSrc: ["'none'"],
+        upgradeInsecureRequests: [],
+      },
+    } : false,
+    hsts: {
+      maxAge: 31536000,
+      includeSubDomains: true,
+      preload: true
+    },
+    noSniff: true,
+    xssFilter: true,
+    hidePoweredBy: true,
+    frameguard: { action: 'deny' },
   })
 );
 
@@ -106,20 +135,57 @@ app.use((req, res, next) => {
   app.use(passport.initialize());
   app.use(passport.session());
   
+  // Security middleware (order matters!)
+  app.use(inputSanitizationMiddleware);
+  app.use(detectSuspiciousPatterns);
+  app.use(validateSessionIntegrity);
+  app.use(csrfProtection);
+  
+  // Global API rate limiting (applies to all /api routes)
+  app.use('/api', apiLimiter);
+  
   // Setup Google OAuth (independent of Replit)
   await setupGoogleAuth(app);
+  
+  // Register security API routes (before auth to ensure CSRF token endpoint is available)
+  registerSecurityRoutes(app);
   
   // Register staff/admin authentication routes
   registerAuthRoutes(app);
   
   const server = await registerRoutes(app);
 
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
-
-    res.status(status).json({ message });
-    throw err;
+    
+    console.error('[ERROR]', {
+      timestamp: new Date().toISOString(),
+      path: req.path,
+      method: req.method,
+      status,
+      error: err.message,
+      stack: err.stack,
+      ip: req.headers['x-forwarded-for'] || req.socket.remoteAddress
+    });
+    
+    if (process.env.NODE_ENV === 'production') {
+      const safeMessage = status >= 500 
+        ? 'An unexpected error occurred. Please try again later.' 
+        : err.message || 'Bad request';
+      
+      res.status(status).json({ 
+        message: safeMessage,
+        code: err.code || 'INTERNAL_ERROR',
+        timestamp: new Date().toISOString()
+      });
+    } else {
+      res.status(status).json({ 
+        message: err.message || "Internal Server Error",
+        code: err.code || 'ERROR',
+        stack: err.stack,
+        details: err.details
+      });
+    }
   });
 
   // importantly only setup vite in development and after

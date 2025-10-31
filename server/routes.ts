@@ -2,6 +2,13 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { requireAuth, requireAdmin, requireAdminOrStaff, webhookLimiter, publicApiLimiter } from "./auth";
+import { 
+  apiLimiter, 
+  mutationLimiter, 
+  adminApiLimiter, 
+  reportLimiter, 
+  fileUploadLimiter 
+} from "./security/rateLimiting";
 import { retentionService } from "./retention";
 import { cleanupScheduler } from "./scheduler";
 import { db } from "./db";
@@ -106,7 +113,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
 
-  app.post("/api/bookings", requireAuth, async (req, res) => {
+  app.post("/api/bookings", requireAuth, mutationLimiter, async (req, res) => {
     try {
       const booking = insertBookingSchema.parse(req.body);
       
@@ -259,7 +266,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/bookings/:id", requireAuth, async (req, res) => {
+  app.patch("/api/bookings/:id", requireAuth, mutationLimiter, async (req, res) => {
     try {
       const { id } = req.params;
       const existingBooking = await storage.getBooking(id);
@@ -388,7 +395,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/bookings/:id", requireAuth, async (req, res) => {
+  app.delete("/api/bookings/:id", requireAuth, mutationLimiter, async (req, res) => {
     try {
       const { id } = req.params;
       const userRole = req.session.role;
@@ -471,7 +478,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/reports/stats", requireAuth, async (req, res) => {
+  app.get("/api/reports/stats", requireAuth, reportLimiter, async (req, res) => {
     try {
       const period = req.query.period as string || "daily";
       const customStartDate = req.query.startDate as string;
@@ -513,7 +520,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/reports/history", requireAuth, async (req, res) => {
+  app.get("/api/reports/history", requireAuth, reportLimiter, async (req, res) => {
     try {
       const period = req.query.period as string || "daily";
       const customStartDate = req.query.startDate as string;
@@ -717,7 +724,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/device-config", requireAdmin, async (req, res) => {
+  app.post("/api/device-config", requireAdmin, adminApiLimiter, async (req, res) => {
     try {
       const config = insertDeviceConfigSchema.parse(req.body);
       const saved = await storage.upsertDeviceConfig(config);
@@ -754,7 +761,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/pricing-config", requireAdmin, async (req, res) => {
+  app.post("/api/pricing-config", requireAdmin, adminApiLimiter, async (req, res) => {
     try {
       const { category, configs } = req.body;
       if (!category || !Array.isArray(configs)) {
@@ -785,7 +792,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/device-config/:category", requireAdmin, async (req, res) => {
+  app.delete("/api/device-config/:category", requireAdmin, adminApiLimiter, async (req, res) => {
     try {
       const { category } = req.params;
       await storage.deleteDeviceConfig(category);
@@ -795,7 +802,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/pricing-config/:category", requireAdmin, async (req, res) => {
+  app.delete("/api/pricing-config/:category", requireAdmin, adminApiLimiter, async (req, res) => {
     try {
       const { category } = req.params;
       await storage.deletePricingConfig(category);
@@ -814,7 +821,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/happy-hours-config", requireAdmin, async (req, res) => {
+  app.post("/api/happy-hours-config", requireAdmin, adminApiLimiter, async (req, res) => {
     try {
       const { category, configs } = req.body;
       if (!category || !Array.isArray(configs)) {
@@ -846,7 +853,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/happy-hours-config/:category", requireAdmin, async (req, res) => {
+  app.delete("/api/happy-hours-config/:category", requireAdmin, adminApiLimiter, async (req, res) => {
     try {
       const { category } = req.params;
       await storage.deleteHappyHoursConfig(category);
@@ -891,7 +898,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/happy-hours-pricing", requireAdmin, async (req, res) => {
+  app.post("/api/happy-hours-pricing", requireAdmin, adminApiLimiter, async (req, res) => {
     try {
       const { category, configs } = req.body;
       if (!category || !Array.isArray(configs)) {
@@ -922,7 +929,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/happy-hours-pricing/:category", requireAdmin, async (req, res) => {
+  app.delete("/api/happy-hours-pricing/:category", requireAdmin, adminApiLimiter, async (req, res) => {
     try {
       const { category } = req.params;
       await storage.deleteHappyHoursPricing(category);
@@ -1532,7 +1539,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/retention/cleanup", requireAdmin, async (req, res) => {
+  app.post("/api/retention/cleanup", requireAdmin, adminApiLimiter, async (req, res) => {
     try {
       const result = await cleanupScheduler.runNow();
       res.json({ 
@@ -1544,7 +1551,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/retention/config", requireAdmin, async (req, res) => {
+  app.put("/api/retention/config", requireAdmin, adminApiLimiter, async (req, res) => {
     try {
       const updateSchema = z.object({
         bookingHistoryDays: z.number().min(1).optional(),
